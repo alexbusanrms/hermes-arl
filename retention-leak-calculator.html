@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Shopify Retention Leak Calculator</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 0; background: #0f172a; color: #e5e7eb; }
+    .wrap { max-width: 980px; margin: 0 auto; padding: 32px 18px 64px; }
+    .hero { padding: 28px; border: 1px solid #334155; border-radius: 20px; background: linear-gradient(135deg, #111827, #1e293b); }
+    h1 { font-size: 34px; margin: 0 0 12px; }
+    h2 { margin-top: 28px; }
+    p { color: #cbd5e1; line-height: 1.5; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 18px; }
+    label { display: block; font-size: 13px; color: #cbd5e1; margin-bottom: 6px; }
+    input, select { width: 100%; box-sizing: border-box; border: 1px solid #475569; background: #020617; color: #f8fafc; border-radius: 10px; padding: 11px; font-size: 15px; }
+    button { margin-top: 18px; background: #22c55e; color: #04130a; border: 0; padding: 13px 18px; border-radius: 999px; font-weight: 700; cursor: pointer; }
+    .card { background: #020617; border: 1px solid #334155; border-radius: 16px; padding: 18px; }
+    .result { margin-top: 22px; display: none; }
+    .big { font-size: 30px; font-weight: 800; color: #86efac; }
+    .warn { color: #fbbf24; }
+    .bad { color: #f87171; }
+    .good { color: #86efac; }
+    ul { color: #cbd5e1; }
+    .small { font-size: 12px; color: #94a3b8; }
+    .pill { display: inline-block; padding: 5px 10px; border-radius: 999px; background: #1e293b; color: #cbd5e1; margin: 4px 6px 4px 0; font-size: 12px; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <h1>Shopify Retention Leak Calculator</h1>
+    <p>Estimate how much repeat revenue your store may be leaking before spending more on ads. This is a directional diagnostic, not a guarantee. Use it to identify the first lifecycle fixes to test.</p>
+    <span class="pill">Email/SMS</span><span class="pill">Subscriptions</span><span class="pill">Loyalty</span><span class="pill">Referral</span><span class="pill">AOV</span>
+  </section>
+
+  <section class="card" style="margin-top:18px;">
+    <h2>Inputs</h2>
+    <div class="grid">
+      <div><label>Monthly orders</label><input id="orders" type="number" value="1000" min="0"></div>
+      <div><label>Average order value (€)</label><input id="aov" type="number" value="55" min="0"></div>
+      <div><label>Current repeat purchase rate (%)</label><input id="repeat" type="number" value="22" min="0" max="100"></div>
+      <div><label>Email capture rate (%)</label><input id="capture" type="number" value="4" min="0" max="100"></div>
+      <div><label>Abandoned checkout recovery rate (%)</label><input id="abandon" type="number" value="6" min="0" max="100"></div>
+      <div><label>% revenue attributed to automated flows</label><input id="flowrev" type="number" value="8" min="0" max="100"></div>
+      <div><label>Product replenishment/subscription fit</label><select id="subfit"><option value="0">Low</option><option value="1" selected>Medium</option><option value="2">High</option></select></div>
+      <div><label>Loyalty/referral visible?</label><select id="loyalty"><option value="0" selected>No / unclear</option><option value="1">Basic</option><option value="2">Strong</option></select></div>
+    </div>
+    <button onclick="calc()">Calculate retention leak</button>
+  </section>
+
+  <section id="result" class="result card">
+    <h2>Estimated retention leak</h2>
+    <p class="big" id="leak"></p>
+    <p id="risk"></p>
+    <h3>Priority fixes</h3>
+    <ul id="fixes"></ul>
+    <p class="small">Method: directional scoring based on order volume, AOV, repeat rate, capture, abandoned checkout recovery, automated-flow contribution, subscription fit and visible loyalty/referral maturity. It intentionally avoids exact claims without analytics access.</p>
+  </section>
+
+  <section class="card" style="margin-top:18px;">
+    <h2>Next step</h2>
+    <p>If the leak is meaningful, the first monetizable product is a <strong>Retention Rescue Audit</strong>: flow map, capture audit, segmentation plan, subscription/referral opportunities and implementation checklist.</p>
+    <p class="small">ARL local prototype. Not published. No data is transmitted anywhere.</p>
+  </section>
+</div>
+<script>
+function n(id){ return Number(document.getElementById(id).value || 0); }
+function calc(){
+  const orders=n('orders'), aov=n('aov'), repeat=n('repeat'), capture=n('capture'), abandon=n('abandon'), flowrev=n('flowrev');
+  const subfit=n('subfit'), loyalty=n('loyalty');
+  const monthlyRevenue = orders * aov;
+  let riskScore = 0;
+  if (repeat < 20) riskScore += 25; else if (repeat < 35) riskScore += 12;
+  if (capture < 3) riskScore += 20; else if (capture < 7) riskScore += 10;
+  if (abandon < 5) riskScore += 18; else if (abandon < 10) riskScore += 9;
+  if (flowrev < 10) riskScore += 20; else if (flowrev < 20) riskScore += 8;
+  if (subfit === 2 && loyalty < 1) riskScore += 12;
+  if (subfit >= 1 && repeat < 30) riskScore += 8;
+  if (loyalty === 0) riskScore += 8;
+  riskScore = Math.min(100, riskScore);
+  const leakPctLow = Math.max(0.02, riskScore / 100 * 0.05);
+  const leakPctHigh = Math.max(0.05, riskScore / 100 * 0.18);
+  const low = monthlyRevenue * leakPctLow;
+  const high = monthlyRevenue * leakPctHigh;
+  const fmt = new Intl.NumberFormat('fr-FR', { style:'currency', currency:'EUR', maximumFractionDigits:0 });
+  document.getElementById('leak').textContent = fmt.format(low) + ' – ' + fmt.format(high) + ' / month';
+  const riskEl = document.getElementById('risk');
+  let riskLabel = riskScore >= 65 ? 'High' : (riskScore >= 35 ? 'Medium' : 'Low');
+  riskEl.innerHTML = 'Retention risk score: <strong class="' + (riskScore>=65?'bad':riskScore>=35?'warn':'good') + '">' + riskScore + '/100 (' + riskLabel + ')</strong>';
+  const fixes=[];
+  if(capture < 7) fixes.push('Improve email/SMS capture: intent-specific popups, quiz/preference capture, post-purchase opt-in.');
+  if(abandon < 10) fixes.push('Audit abandoned checkout/cart/browse flows: timing, offer logic, objections, deliverability.');
+  if(flowrev < 20) fixes.push('Build core lifecycle flows: welcome, browse, cart, post-purchase, replenishment, winback, VIP.');
+  if(subfit >= 1) fixes.push('Test replenishment/subscription or reorder reminders for repeat-use products.');
+  if(loyalty < 1) fixes.push('Add referral/loyalty trigger after positive review, second purchase or subscription milestone.');
+  if(repeat < 30) fixes.push('Segment first-time buyers into second-purchase paths by product/category/benefit.');
+  if(!fixes.length) fixes.push('Current inputs look healthy; next step is segmentation and cohort-level optimization.');
+  document.getElementById('fixes').innerHTML = fixes.map(x=>'<li>'+x+'</li>').join('');
+  document.getElementById('result').style.display='block';
+}
+</script>
+</body>
+</html>
